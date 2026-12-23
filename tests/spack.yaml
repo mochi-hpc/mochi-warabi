@@ -40,6 +40,10 @@ spack:
       require: "@1.1.4:"
     mochi-bedrock-module-api:
       require: "@0.2.0:"
+  repos:
+    mochi:
+      git: https://github.com/mochi-hpc/mochi-spack-packages.git
+      destination: $env/repos/mochi
   mirrors:
     mochi-buildcache:
       url: oci://ghcr.io/mochi-hpc/mochi-spack-buildcache
