@@ -207,7 +207,8 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
                 m_remi_provider, "warabi", get_provider_id());
         }
 #endif
-        if(m_target) m_target->destroy();
+        // The target is not destroy()-ed here, which would delete its file:
+        // releasing m_target closes it and the data survives the provider.
     }
 
     std::string getConfig() const {

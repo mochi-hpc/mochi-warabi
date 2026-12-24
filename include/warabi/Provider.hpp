@@ -81,7 +81,8 @@ class Provider {
     Provider& operator=(Provider&&) = delete;
 
     /**
-     * @brief Destructor.
+     * @brief Destructor. The provider's target is closed but its data is
+     * not deleted: the files of persistent targets remain.
      */
     ~Provider();
 
