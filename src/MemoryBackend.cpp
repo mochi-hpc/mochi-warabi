@@ -3,6 +3,7 @@
  *
  * See COPYRIGHT in top-level directory.
  */
+#include "BoundsCheck.hpp"
 #include "MemoryBackend.hpp"
 #include <iostream>
 
@@ -52,7 +53,8 @@ struct MemoryRegion : public WritableRegion, public ReadableRegion {
             size_t remoteBulkOffset,
             bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region.size());
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t totalSize = std::accumulate(
@@ -67,7 +69,8 @@ struct MemoryRegion : public WritableRegion, public ReadableRegion {
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             const void* data, bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region.size());
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         size_t offset = 0;
         const char* ptr = (const char*)data;
@@ -89,7 +92,8 @@ struct MemoryRegion : public WritableRegion, public ReadableRegion {
             thallium::bulk remoteBulk,
             const thallium::endpoint& address,
             size_t remoteBulkOffset) override {
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region.size());
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t totalSize = std::accumulate(
@@ -103,7 +107,8 @@ struct MemoryRegion : public WritableRegion, public ReadableRegion {
     Result<bool> read(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             void* data) override {
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region.size());
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t offset = 0;

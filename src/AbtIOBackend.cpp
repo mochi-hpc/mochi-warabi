@@ -12,6 +12,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include "AbtIOBackend.hpp"
+#include "BoundsCheck.hpp"
 #include "Defer.hpp"
 #include <nlohmann/json.hpp>
 #include <nlohmann/json-schema.hpp>
@@ -46,14 +47,17 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
     AbtIORegion(
             AbtIOTarget* owner,
             RegionID id,
-            size_t regionOffset)
+            size_t regionOffset,
+            size_t regionSize)
     : m_owner(owner)
     , m_id(std::move(id))
-    , m_region_offset(regionOffset) {}
+    , m_region_offset(regionOffset)
+    , m_region_size(regionSize) {}
 
     AbtIOTarget*     m_owner;
     RegionID         m_id;
     size_t           m_region_offset;
+    size_t           m_region_size;
 
     ~AbtIORegion() {
         m_owner->m_migration_lock.unlock();
@@ -72,7 +76,8 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
             size_t remoteBulkOffset,
             bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region_size);
+        if(!result.success()) return result;
         void* data = nullptr;
         size_t size = std::accumulate(
             regionOffsetSizes.begin(), regionOffsetSizes.end(), (size_t)0,
@@ -96,7 +101,8 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             const void* data, bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region_size);
+        if(!result.success()) return result;
         std::vector<abt_io_op*> ops;
         ops.reserve(regionOffsetSizes.size());
 
@@ -148,7 +154,8 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
             thallium::bulk remoteBulk,
             const thallium::endpoint& address,
             size_t remoteBulkOffset) override {
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region_size);
+        if(!result.success()) return result;
         void* data = nullptr;
         size_t size = std::accumulate(
             regionOffsetSizes.begin(), regionOffsetSizes.end(), (size_t)0,
@@ -173,7 +180,8 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
     Result<bool> read(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             void* data) override {
-        Result<bool> result;
+        auto result = checkBounds(regionOffsetSizes, m_region_size);
+        if(!result.success()) return result;
         std::vector<abt_io_op*> ops(regionOffsetSizes.size());
         std::vector<ssize_t> rets(regionOffsetSizes.size());
 
@@ -273,7 +281,7 @@ Result<std::unique_ptr<WritableRegion>> AbtIOTarget::create(size_t size) {
         remaining -= s;
         off += s;
     }
-    result.value() = std::make_unique<AbtIORegion>(this, regionID, offset);
+    result.value() = std::make_unique<AbtIORegion>(this, regionID, offset, alignedSize);
     return result;
 }
 
@@ -289,7 +297,7 @@ Result<std::unique_ptr<WritableRegion>> AbtIOTarget::write(const RegionID& regio
     }
     auto regionOffsetSize = RegionIDtoOffsetSize(region_id);
     result.value() = std::make_unique<AbtIORegion>(
-        this, region_id, regionOffsetSize.first);
+        this, region_id, regionOffsetSize.first, regionOffsetSize.second);
     return result;
 }
 
@@ -298,7 +306,7 @@ Result<std::unique_ptr<ReadableRegion>> AbtIOTarget::read(const RegionID& region
     auto regionOffsetSize = RegionIDtoOffsetSize(region_id);
     m_migration_lock.rdlock();
     result.value() = std::make_unique<AbtIORegion>(
-        this, region_id, regionOffsetSize.first);
+        this, region_id, regionOffsetSize.first, regionOffsetSize.second);
     return result;
 }
 
