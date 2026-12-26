@@ -187,8 +187,10 @@ class PipelineTransferManager : public TransferManager {
                     result = region.read(regionOffsetSizes, bufPtr);
                     // wrap it in a thallium bulk
                     auto localBulk = m_engine.wrap(bulk, true);
-                    // issue the transfer
-                    localBulk >> data.on(address).select(bulkOffset, size);
+                    // issue the transfer, unless the read failed, in which
+                    // case the buffer holds leftover data from other requests
+                    if(result.success())
+                        localBulk >> data.on(address).select(bulkOffset, size);
                     // release the buffer
                     margo_bulk_poolset_release(m_poolset, bulk);
             }));

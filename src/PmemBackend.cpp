@@ -3,6 +3,7 @@
  *
  * See COPYRIGHT in top-level directory.
  */
+#include "BoundsCheck.hpp"
 #include "Defer.hpp"
 #include "PmemBackend.hpp"
 #include <nlohmann/json.hpp>
@@ -55,6 +56,17 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
         return segments;
     }
 
+    // Note: pmdk only knows the usable size of the allocation, which may be
+    // larger than the size that was requested when creating the region.
+    // Releases the migration lock if the check fails.
+    Result<bool> checkAccess(
+            const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) {
+        auto result = checkBounds(
+            regionOffsetSizes, pmemobj_alloc_usable_size(RegionIDtoPMEMoid(m_id)));
+        if(!result.success()) m_target->m_migration_lock.unlock();
+        return result;
+    }
+
     Result<RegionID> getRegionID() override {
         Result<RegionID> result;
         result.value() = m_id;
@@ -68,7 +80,8 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
             size_t remoteBulkOffset,
             bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkAccess(regionOffsetSizes);
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t totalSize = std::accumulate(
@@ -84,7 +97,8 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             const void* data, bool persist) override {
         (void)persist;
-        Result<bool> result;
+        auto result = checkAccess(regionOffsetSizes);
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         size_t offset = 0;
         const char* ptr = (const char*)data;
@@ -105,7 +119,8 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
 
     Result<bool> persist(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) override {
-        Result<bool> result;
+        auto result = checkAccess(regionOffsetSizes);
+        if(!result.success()) return result;
         for(size_t i=0; i < regionOffsetSizes.size(); ++i) {
             if(regionOffsetSizes[i].second > 0) {
                 pmemobj_persist(m_target->m_pmem_pool, m_region_ptr + regionOffsetSizes[i].first, regionOffsetSizes[i].second);
@@ -120,7 +135,8 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
             thallium::bulk remoteBulk,
             const thallium::endpoint& address,
             size_t remoteBulkOffset) override {
-        Result<bool> result;
+        auto result = checkAccess(regionOffsetSizes);
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t totalSize = std::accumulate(
@@ -135,7 +151,8 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
     Result<bool> read(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
             void* data) override {
-        Result<bool> result;
+        auto result = checkAccess(regionOffsetSizes);
+        if(!result.success()) return result;
         auto segments = convertToSegments(regionOffsetSizes);
         if(segments.size() == 0) return result;
         size_t offset = 0;
