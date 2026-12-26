@@ -72,11 +72,11 @@ class PipelineTransferManager : public TransferManager {
                     regionOffsetSizesSets.back().reserve(regionOffsetSizes.size());
                     bulkOffsets.push_back(bulkOffset);
                     currentListSize = 0;
-                } else {
-                    currentListSize += size;
-                    bulkOffset += size;
                 }
                 regionOffsetSizesSets.back().push_back({offset, size});
+                currentListSize += size;
+                bulkOffset += size;
+                offset += size;
                 remaining -= size;
             }
         }
@@ -150,11 +150,11 @@ class PipelineTransferManager : public TransferManager {
                     regionOffsetSizesSets.back().reserve(regionOffsetSizes.size());
                     bulkOffsets.push_back(bulkOffset);
                     currentListSize = 0;
-                } else {
-                    currentListSize += size;
-                    bulkOffset += size;
                 }
                 regionOffsetSizesSets.back().push_back({offset, size});
+                currentListSize += size;
+                bulkOffset += size;
+                offset += size;
                 remaining -= size;
             }
         }
