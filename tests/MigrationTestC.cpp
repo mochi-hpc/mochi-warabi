@@ -10,6 +10,7 @@
 #include <thallium.hpp>
 #include <remi/remi-server.h>
 #include <remi/remi-client.h>
+#include <filesystem>
 #include "defer.hpp"
 #include "configs.hpp"
 
@@ -19,6 +20,11 @@ TEST_CASE("Target migration test in C", "[migration]") {
     auto tm_type = std::string{"__default__"};
 
     CAPTURE(target_type);
+
+    // The migrated target is kept when its provider stops, and REMI
+    // refuses to overwrite it, so remove it before and after the test.
+    std::filesystem::remove_all("/tmp/warabi-migrated-targets");
+    DEFER(std::filesystem::remove_all("/tmp/warabi-migrated-targets"));
 
     auto pr_config = makeConfigForProvider(target_type, tm_type);
 
