@@ -100,3 +100,65 @@ TEST_CASE("Accesses outside of a region are rejected", "[bounds]") {
         REQUIRE_THROWS_AS(th.write(regionA, 0, in.data(), in.size()), warabi::Exception);
     }
 }
+
+TEST_CASE("Requests larger than a region are rejected", "[bounds]") {
+
+    auto target_type = GENERATE(as<std::string>{}, "memory", "pmdk", "abtio");
+    auto tm_type = GENERATE(as<std::string>{}, "__default__", "pipeline");
+
+    CAPTURE(target_type);
+    CAPTURE(tm_type);
+
+    auto pr_config = makeConfigForProvider(target_type, tm_type);
+
+    auto engine = thallium::engine("na+sm", THALLIUM_SERVER_MODE);
+    DEFER(engine.finalize());
+
+    warabi::Provider provider(engine, 42, pr_config);
+
+    warabi::Client client(engine);
+    std::string addr = engine.self();
+
+    auto th = client.makeTargetHandle(addr, 42);
+
+    constexpr size_t region_size = 64;
+    constexpr size_t huge = std::numeric_limits<size_t>::max() / 2;
+    // the largest possible threshold forces the eager path, 0 the bulk path
+    constexpr size_t always_eager = std::numeric_limits<size_t>::max();
+
+    std::vector<char> a(region_size, 'a');
+    warabi::RegionID region;
+    REQUIRE_NOTHROW(th.createAndWrite(&region, a.data(), a.size()));
+
+    // pmdk only knows the usable size of an allocation, which may be larger
+    // than what was requested
+    const size_t too_many = target_type == "pmdk" ? 1024 : 2;
+    std::vector<std::pair<size_t, size_t>> repeated(too_many, {0, region_size});
+    // these sizes add up to 8 once truncated to a size_t
+    std::vector<std::pair<size_t, size_t>> overflowing = {{0, huge}, {0, huge}, {0, 10}};
+    std::vector<char> out(too_many * region_size, 'x');
+    const std::vector<char> untouched = out;
+
+    // eager read: the provider must not allocate a buffer for these
+    th.setEagerReadThreshold(always_eager);
+    REQUIRE_THROWS_AS(th.read(region, 0, out.data(), huge), warabi::Exception);
+    REQUIRE_THROWS_AS(th.read(region, repeated, out.data()), warabi::Exception);
+    REQUIRE_THROWS_AS(th.read(region, overflowing, out.data()), warabi::Exception);
+    REQUIRE(out == untouched);
+
+    // bulk read and write: the pipeline must not split these into chunks
+    th.setEagerReadThreshold(0);
+    th.setEagerWriteThreshold(0);
+    auto bulk = engine.expose({{out.data(), out.size()}}, thallium::bulk_mode::read_write);
+    REQUIRE_THROWS_AS(th.read(region, 0, bulk, "", 0, huge), warabi::Exception);
+    REQUIRE_THROWS_AS(th.write(region, 0, bulk, "", 0, huge), warabi::Exception);
+    REQUIRE_THROWS_AS(th.read(region, repeated, bulk, "", 0), warabi::Exception);
+    REQUIRE_THROWS_AS(th.write(region, repeated, bulk, "", 0), warabi::Exception);
+    REQUIRE(out == untouched);
+
+    // the region remains accessible, including with several segments
+    std::vector<std::pair<size_t, size_t>> halves = {{32, 32}, {0, 32}};
+    std::vector<char> content(region_size);
+    REQUIRE_NOTHROW(th.read(region, halves, content.data()));
+    REQUIRE(content == a);
+}

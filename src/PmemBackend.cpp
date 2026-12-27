@@ -31,7 +31,7 @@ static inline PMEMoid RegionIDtoPMEMoid(const RegionID& regionID) {
     return result;
 }
 
-struct PmemRegion : public WritableRegion, public ReadableRegion {
+struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRegion {
 
     PmemRegion(PmemTarget* target,
                RegionID id,
@@ -60,7 +60,7 @@ struct PmemRegion : public WritableRegion, public ReadableRegion {
     // larger than the size that was requested when creating the region.
     // Releases the migration lock if the check fails.
     Result<bool> checkAccess(
-            const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) {
+            const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) override {
         auto result = checkBounds(
             regionOffsetSizes, pmemobj_alloc_usable_size(RegionIDtoPMEMoid(m_id)));
         if(!result.success()) m_target->m_migration_lock.unlock();

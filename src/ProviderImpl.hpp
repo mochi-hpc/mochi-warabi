@@ -13,6 +13,7 @@
 #include "warabi/TransferManager.hpp"
 #include "warabi/MigrationOptions.hpp"
 #include "BufferWrapper.hpp"
+#include "BoundsCheck.hpp"
 #include "Defer.hpp"
 
 #include <thallium.hpp>
@@ -457,6 +458,13 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         if(!region.value()) {
             result.success() = false;
             result.error() = region.error();
+            return;
+        }
+        // check the request before allocating a buffer of the requested size
+        auto check = checkRequest(*region.value(), regionOffsetSizes);
+        if(!check.success()) {
+            result.success() = false;
+            result.error() = check.error();
             return;
         }
         size_t size = std::accumulate(regionOffsetSizes.begin(), regionOffsetSizes.end(), (size_t)0,

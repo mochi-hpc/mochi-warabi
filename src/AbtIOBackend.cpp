@@ -42,7 +42,7 @@ static inline auto RegionIDtoOffsetSize(const RegionID& rid) {
     return p;
 }
 
-struct AbtIORegion : public WritableRegion, public ReadableRegion {
+struct AbtIORegion : public WritableRegion, public ReadableRegion, public SizedRegion {
 
     AbtIORegion(
             AbtIOTarget* owner,
@@ -61,6 +61,11 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion {
 
     ~AbtIORegion() {
         m_owner->m_migration_lock.unlock();
+    }
+
+    Result<bool> checkAccess(
+            const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) override {
+        return checkBounds(regionOffsetSizes, m_region_size);
     }
 
     Result<RegionID> getRegionID() override {
