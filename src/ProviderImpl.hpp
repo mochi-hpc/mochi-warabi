@@ -327,6 +327,16 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
             result.error() = "No target found in the provider";
             return;
         }
+        // the segments must not require more data than the client has sent
+        size_t remaining = buffer.size();
+        for(const auto& segment : regionOffsetSizes) {
+            if(segment.second > remaining) {
+                result.success() = false;
+                result.error() = "Segment sizes exceed the size of the eager buffer";
+                return;
+            }
+            remaining -= segment.second;
+        }
         auto region = m_target->write(region_id, persist);
         if(!region.success()) {
             result.success() = false;
