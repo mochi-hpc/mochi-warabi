@@ -11,7 +11,7 @@ namespace warabi {
 
 WARABI_REGISTER_BACKEND(memory, MemoryTarget);
 
-struct MemoryRegion : public WritableRegion, public ReadableRegion {
+struct MemoryRegion : public WritableRegion, public ReadableRegion, public SizedRegion {
 
     MemoryRegion(
             thallium::engine engine,
@@ -38,6 +38,11 @@ struct MemoryRegion : public WritableRegion, public ReadableRegion {
                                 regionOffsetSizes[i].second});
         }
         return segments;
+    }
+
+    Result<bool> checkAccess(
+            const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) override {
+        return checkBounds(regionOffsetSizes, m_region.size());
     }
 
     Result<RegionID> getRegionID() override {

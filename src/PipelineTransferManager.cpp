@@ -4,6 +4,7 @@
  * See COPYRIGHT in top-level directory.
  */
 #include "warabi/TransferManager.hpp"
+#include "BoundsCheck.hpp"
 #include <margo-bulk-pool.h>
 #include <thallium.hpp>
 #include <fmt/format.h>
@@ -52,6 +53,9 @@ class PipelineTransferManager : public TransferManager {
             thallium::endpoint address,
             size_t bulkOffset,
             bool persist) override {
+        // check the request before splitting it into chunks
+        auto check = checkRequest(region, regionOffsetSizes);
+        if(!check.success()) return check;
         // get the maximum size of buffers we can get from the poolset
         hg_size_t maxBufferSize = 0;
         margo_bulk_poolset_get_max(m_poolset, &maxBufferSize);
@@ -130,6 +134,9 @@ class PipelineTransferManager : public TransferManager {
             thallium::bulk data,
             thallium::endpoint address,
             size_t bulkOffset) override {
+        // check the request before splitting it into chunks
+        auto check = checkRequest(region, regionOffsetSizes);
+        if(!check.success()) return check;
         // get the maximum size of buffers we can get from the poolset
         hg_size_t maxBufferSize = 0;
         margo_bulk_poolset_get_max(m_poolset, &maxBufferSize);
