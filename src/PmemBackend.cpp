@@ -44,6 +44,13 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
     RegionID    m_id;
     char*       m_region_ptr;
 
+    // A region holds the migration lock in read mode, acquired by the target
+    // function that creates it. It is released only here, since the methods
+    // below may be called any number of times, including none.
+    ~PmemRegion() {
+        m_target->m_migration_lock.unlock();
+    }
+
     std::vector<std::pair<void*, size_t>> convertToSegments(
         const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) {
         std::vector<std::pair<void*, size_t>> segments;
@@ -58,13 +65,10 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
 
     // Note: pmdk only knows the usable size of the allocation, which may be
     // larger than the size that was requested when creating the region.
-    // Releases the migration lock if the check fails.
     Result<bool> checkAccess(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) override {
-        auto result = checkBounds(
+        return checkBounds(
             regionOffsetSizes, pmemobj_alloc_usable_size(RegionIDtoPMEMoid(m_id)));
-        if(!result.success()) m_target->m_migration_lock.unlock();
-        return result;
     }
 
     Result<RegionID> getRegionID() override {
@@ -89,7 +93,6 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
             [](size_t acc, const auto& pair) { return acc + pair.second; });
         auto localBulk = m_target->m_engine.expose(segments, thallium::bulk_mode::write_only);
         localBulk << remoteBulk.on(address)(remoteBulkOffset, totalSize);
-        m_target->m_migration_lock.unlock();
         return result;
     }
 
@@ -113,7 +116,6 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
                 offset += segment.second;
             }
         }
-        m_target->m_migration_lock.unlock();
         return result;
     }
 
@@ -126,7 +128,6 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
                 pmemobj_persist(m_target->m_pmem_pool, m_region_ptr + regionOffsetSizes[i].first, regionOffsetSizes[i].second);
             }
         }
-        m_target->m_migration_lock.unlock();
         return result;
     }
 
@@ -144,7 +145,6 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
             [](size_t acc, const auto& pair) { return acc + pair.second; });
         auto localBulk = m_target->m_engine.expose(segments, thallium::bulk_mode::read_only);
         localBulk >> remoteBulk.on(address)(remoteBulkOffset, totalSize);
-        m_target->m_migration_lock.unlock();
         return result;
      }
 
@@ -161,7 +161,6 @@ struct PmemRegion : public WritableRegion, public ReadableRegion, public SizedRe
             std::memcpy(ptr + offset, segment.first, segment.second);
             offset += segment.second;
         }
-        m_target->m_migration_lock.unlock();
         return result;
     }
 };
@@ -248,6 +247,7 @@ Result<bool> PmemTarget::erase(const RegionID& region_id) {
     }
     m_migration_lock.rdlock();
     pmemobj_free(&oid);
+    m_migration_lock.unlock();
     return result;
 }
 
