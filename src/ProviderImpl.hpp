@@ -318,7 +318,7 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
     void writeEagerRPC(const tl::request& req,
                        const RegionID& region_id,
                        const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes,
-                       const BufferWrapper& buffer,
+                       const RequestBuffer& buffer,
                        bool persist) {
         trace("Received write_eager request");
         Result<bool> result;
@@ -326,6 +326,11 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         if(!m_target) {
             result.success() = false;
             result.error() = "No target found in the provider";
+            return;
+        }
+        if(!buffer.valid()) {
+            result.success() = false;
+            result.error() = "Eager buffer size exceeds the data received";
             return;
         }
         // the segments must not require more data than the client has sent
@@ -401,7 +406,7 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
     }
 
     void createWriteEagerRPC(const tl::request& req,
-                             const BufferWrapper& buffer,
+                             const RequestBuffer& buffer,
                              bool persist) {
         trace("Received create_write_eager request");
         Result<RegionID> result;
@@ -409,6 +414,11 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         if(!m_target) {
             result.success() = false;
             result.error() = "No target found in the provider";
+            return;
+        }
+        if(!buffer.valid()) {
+            result.success() = false;
+            result.error() = "Eager buffer size exceeds the data received";
             return;
         }
         auto region = m_target->create(buffer.size());
