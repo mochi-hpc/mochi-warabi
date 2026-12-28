@@ -6,6 +6,9 @@
 #ifndef __WARABI_BUFFER_WRAPPER_H
 #define __WARABI_BUFFER_WRAPPER_H
 
+#include <mercury.h>
+#include <mercury_proc.h>
+
 namespace warabi {
 
 class BufferWrapper {
@@ -84,6 +87,41 @@ class BufferWrapper {
     char*  m_data;
     size_t m_size;
     bool   m_owned;
+
+};
+
+/**
+ * @brief BufferWrapper received as an argument of an RPC. The buffer declares
+ * its own size, so loading it checks that the request actually contains that
+ * much data, and leaves the buffer empty and invalid otherwise. Same wire
+ * format as BufferWrapper.
+ */
+class RequestBuffer : public BufferWrapper {
+
+    public:
+
+    bool valid() const {
+        return m_valid;
+    }
+
+    template<typename Archive>
+    void load(Archive& ar) {
+        size_t size = 0;
+        ar & size;
+        // the proc's buffer may extend past the data received, hence the
+        // size of the payload has to be obtained from the handle
+        auto proc = ar.get_proc();
+        size_t received = HG_Get_input_payload_size(hg_proc_get_handle(proc));
+        size_t consumed = hg_proc_get_size_used(proc);
+        m_valid = consumed <= received && size <= received - consumed;
+        if(!m_valid) return;
+        allocate(size);
+        if(size) ar.read(data(), size);
+    }
+
+    private:
+
+    bool m_valid = false;
 
 };
 
