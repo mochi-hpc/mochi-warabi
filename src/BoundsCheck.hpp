@@ -57,8 +57,7 @@ class SizedRegion {
     virtual ~SizedRegion() = default;
 
     /**
-     * @brief Check the segments of a request. If the check fails, the
-     * region must not be used any further.
+     * @brief Check the segments of a request.
      */
     virtual Result<bool> checkAccess(
             const std::vector<std::pair<size_t, size_t>>& regionOffsetSizes) = 0;
