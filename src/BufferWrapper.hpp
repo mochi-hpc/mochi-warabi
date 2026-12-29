@@ -71,17 +71,6 @@ class BufferWrapper {
         ar.write(m_data, m_size);
     }
 
-    template<typename Archive>
-    void load(Archive& ar) {
-        if(m_owned) delete[] m_data;
-        ar & m_size;
-        if(m_size) {
-            m_owned = true;
-            m_data = new char[m_size];
-            ar.read(m_data, m_size);
-        }
-    }
-
     private:
 
     char*  m_data;
@@ -91,12 +80,14 @@ class BufferWrapper {
 };
 
 /**
- * @brief BufferWrapper received as an argument of an RPC. The buffer declares
- * its own size, so loading it checks that the request actually contains that
- * much data, and leaves the buffer empty and invalid otherwise. Same wire
- * format as BufferWrapper.
+ * @brief BufferWrapper received from another process. The buffer declares its
+ * own size, so loading it checks that the received payload actually contains
+ * that much data, and leaves the buffer empty and invalid otherwise. Same wire
+ * format as BufferWrapper. PayloadSize is the Mercury function returning the
+ * size of the payload being decoded.
  */
-class RequestBuffer : public BufferWrapper {
+template<hg_size_t (*PayloadSize)(hg_handle_t)>
+class ReceivedBuffer : public BufferWrapper {
 
     public:
 
@@ -111,7 +102,7 @@ class RequestBuffer : public BufferWrapper {
         // the proc's buffer may extend past the data received, hence the
         // size of the payload has to be obtained from the handle
         auto proc = ar.get_proc();
-        size_t received = HG_Get_input_payload_size(hg_proc_get_handle(proc));
+        size_t received = PayloadSize(hg_proc_get_handle(proc));
         size_t consumed = hg_proc_get_size_used(proc);
         m_valid = consumed <= received && size <= received - consumed;
         if(!m_valid) return;
@@ -124,6 +115,16 @@ class RequestBuffer : public BufferWrapper {
     bool m_valid = false;
 
 };
+
+/**
+ * @brief Buffer received as an argument of an RPC.
+ */
+using RequestBuffer = ReceivedBuffer<HG_Get_input_payload_size>;
+
+/**
+ * @brief Buffer received in the response to an RPC.
+ */
+using ResponseBuffer = ReceivedBuffer<HG_Get_output_payload_size>;
 
 }
 

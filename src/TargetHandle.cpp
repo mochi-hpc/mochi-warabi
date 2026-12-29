@@ -19,6 +19,19 @@
 
 namespace warabi {
 
+// Copy the buffer received in response to read_eager into data,
+// checking that it has the size that was requested.
+static void copyReadEagerResponse(Result<ResponseBuffer>& response,
+                                  char* data, size_t size) {
+    response.check();
+    auto& buffer = response.value();
+    if(!buffer.valid() || buffer.size() != size)
+        throw Exception("Invalid read_eager response: size of the data does not match the request");
+    // TODO we are forced to do a copy here, ideally thallium's packed_data
+    // should give us a way to deserialize directly into an existing BufferWrapper
+    if(size) std::memcpy(data, buffer.data(), size);
+}
+
 TargetHandle::TargetHandle() = default;
 
 TargetHandle::TargetHandle(const std::shared_ptr<TargetHandleImpl>& impl)
@@ -285,20 +298,15 @@ void TargetHandle::read(
     auto& ph  = self->m_ph;
     auto async_response = rpc.on(ph).async(region, regionOffsetSizes);
     if(req == nullptr) { // synchronous call
-        Result<BufferWrapper> response = async_response.wait();
-        response.check();
-        // TODO we are forced to do a copy here, ideally thallium's packed_data
-        // should give us a way to deserialize directly into an existing BufferWrapper
-        std::memcpy(data, response.value().data(), size);
+        Result<ResponseBuffer> response = async_response.wait();
+        copyReadEagerResponse(response, data, size);
     } else { // asynchronous call
         auto async_request_impl =
             std::make_shared<AsyncRequestImpl>(std::move(async_response));
         async_request_impl->m_wait_callback =
             [data, size](AsyncRequestImpl& async_request_impl) {
-                Result<BufferWrapper> response = async_request_impl.m_async_response.wait();
-                response.check();
-                // TODO same as above
-                std::memcpy(data, response.value().data(), size);
+                Result<ResponseBuffer> response = async_request_impl.m_async_response.wait();
+                copyReadEagerResponse(response, data, size);
             };
         *req = AsyncRequest(std::move(async_request_impl));
     }
