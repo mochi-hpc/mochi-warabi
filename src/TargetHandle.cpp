@@ -81,7 +81,7 @@ void TargetHandle::create(RegionID* region, size_t size,
         async_request_impl->m_wait_callback =
             [region](AsyncRequestImpl& async_request_impl) {
                 Result<RegionID> response = async_request_impl.m_async_response.wait();
-                if(region) *region = std::move(response).value();
+                if(region) *region = std::move(response).valueOrThrow();
             };
         *req = AsyncRequest(std::move(async_request_impl));
     }

@@ -30,6 +30,24 @@ which is a unique identifier you'll use for all subsequent operations on this re
 **Important**: Regions have a **fixed size** specified at creation time. They do
 not grow dynamically. Plan your region sizes accordingly.
 
+**Limiting region sizes**: By default a provider does not limit the size of the
+regions that clients may create. The optional :code:`max_region_size` field of the
+provider configuration, at the same level as :code:`target`, sets this limit in bytes
+(it must be at least 1):
+
+.. code-block:: json
+
+   {
+       "target": {"type": "memory", "config": {}},
+       "max_region_size": 1073741824
+   }
+
+Calls to :code:`create()` or :code:`createAndWrite()` asking for a larger region fail
+with a :code:`warabi::Exception`. The limit applies to each region individually, not to
+the total size of the target, and does not affect regions that already exist (for
+instance regions of a target migrated to this provider). The pmem and abt-io backends
+may round an allocation up, and accesses into this padding are accepted.
+
 **Region IDs**: A :code:`warabi::RegionID` is an opaque identifier. You should
 treat it as a handle and not make assumptions about its internal structure.
 

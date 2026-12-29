@@ -22,7 +22,8 @@ Characteristics
 
 **Volatile**: Data is lost when the provider stops
 
-**No size limits**: Limited only by available RAM
+**Capacity**: Limited only by available RAM (see :code:`max_region_size` in :doc:`02_basics`
+to limit the size of each region)
 
 **Simple**: No configuration needed
 
