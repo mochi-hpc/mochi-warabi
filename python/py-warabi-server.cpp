@@ -79,7 +79,10 @@ PYBIND11_MODULE(_pywarabi_server, m) {
                             // "first_buffer_size": <int>,
                             // "buffer_size_multiplier": <int>
                         }
-                    }
+                    },
+                    // Optional: largest region (in bytes, at least 1) that
+                    // clients may create. No limit if absent.
+                    "max_region_size": <int>
                 }
 
             Examples

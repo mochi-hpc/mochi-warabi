@@ -26,6 +26,7 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
+#include <optional>
 #include <tuple>
 
 #ifdef WARABI_HAS_REMI
@@ -83,6 +84,8 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
     // Backend
     std::shared_ptr<Backend>         m_target;
     std::shared_ptr<TransferManager> m_transfer_manager;
+    // Largest region that clients may create (no limit if not set)
+    std::optional<size_t>            m_max_region_size;
 
     ProviderImpl(
             const tl::engine& engine,
@@ -165,7 +168,8 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
                         "type": {"type": "string"},
                         "config": {"type": "object"}
                     }
-                }
+                },
+                "max_region_size": {"type": "integer", "minimum": 1}
             }
         }
         )"_json;
@@ -178,6 +182,9 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
             error("Error(s) while validating JSON config for warabi provider: {}", ex.what());
             throw Exception("Invalid JSON configuration (see error logs for information)");
         }
+
+        if(json_config.contains("max_region_size"))
+            m_max_region_size = json_config["max_region_size"].get<size_t>();
 
         {
             auto transfer_manager = json_config.value("transfer_manager", json::object());
@@ -224,6 +231,8 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         auto& tm = config["transfer_manager"];
         tm["type"] = m_transfer_manager->name();
         tm["config"] = json::parse(m_transfer_manager->getConfig());
+        if(m_max_region_size)
+            config["max_region_size"] = *m_max_region_size;
         return config.dump();
     }
 
@@ -268,6 +277,17 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         return result;
     }
 
+    Result<bool> checkRegionSize(size_t size) const {
+        Result<bool> result;
+        if(m_max_region_size && size > *m_max_region_size) {
+            result.success() = false;
+            result.error() = fmt::format(
+                "Region size ({}) exceeds the provider's max_region_size ({})",
+                size, *m_max_region_size);
+        }
+        return result;
+    }
+
     void createRPC(const tl::request& req,
                    size_t size) {
         trace("Received create request with size {}", size);
@@ -276,6 +296,12 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         if(!m_target) {
             result.success() = false;
             result.error() = "No target found in the provider";
+            return;
+        }
+        auto check = checkRegionSize(size);
+        if(!check.success()) {
+            result.success() = false;
+            result.error() = check.error();
             return;
         }
         auto region = m_target->create(size);
@@ -387,6 +413,12 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
             result.error() = "No target found in the provider";
             return;
         }
+        auto check = checkRegionSize(size);
+        if(!check.success()) {
+            result.success() = false;
+            result.error() = check.error();
+            return;
+        }
         auto region = m_target->create(size);
         if(!region.success()) {
             result.success() = false;
@@ -419,6 +451,12 @@ class ProviderImpl : public tl::provider<ProviderImpl> {
         if(!buffer.valid()) {
             result.success() = false;
             result.error() = "Eager buffer size exceeds the data received";
+            return;
+        }
+        auto check = checkRegionSize(buffer.size());
+        if(!check.success()) {
+            result.success() = false;
+            result.error() = check.error();
             return;
         }
         auto region = m_target->create(buffer.size());
