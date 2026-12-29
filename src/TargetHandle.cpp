@@ -96,7 +96,8 @@ void TargetHandle::write(const RegionID& region,
         [](size_t s, const std::pair<size_t, size_t>& segment) {
             return s + segment.second;
         });
-    if(size >= self->m_eager_write_threshold) {
+    // empty transfers are sent eagerly since no bulk handle can expose them
+    if(size && size >= self->m_eager_write_threshold) {
         auto bulk = self->m_client->m_engine.expose(
                 {{const_cast<char*>(data), size}}, tl::bulk_mode::read_only);
         write(region, regionOffsetSizes, std::move(bulk), "", 0, persist, req);
@@ -197,7 +198,8 @@ void TargetHandle::createAndWrite(RegionID* region,
                                   AsyncRequest* req) const
 {
     if(not self) throw Exception("Invalid warabi::TargetHandle object");
-    if(size >= self->m_eager_write_threshold) {
+    // empty transfers are sent eagerly since no bulk handle can expose them
+    if(size && size >= self->m_eager_write_threshold) {
         auto bulk = self->m_client->m_engine.expose(
                 {{const_cast<char*>(data), size}}, tl::bulk_mode::read_only);
         createAndWrite(region, std::move(bulk), "", 0, size, persist, req);
@@ -275,7 +277,8 @@ void TargetHandle::read(
         [](size_t s, const std::pair<size_t, size_t>& segment) {
             return s + segment.second;
         });
-    if(size >= self->m_eager_read_threshold) {
+    // empty transfers are sent eagerly since no bulk handle can expose them
+    if(size && size >= self->m_eager_read_threshold) {
         auto bulk = self->m_client->m_engine.expose({{data, size}}, tl::bulk_mode::write_only);
         read(region, regionOffsetSizes, std::move(bulk), "", 0, req);
         return;
