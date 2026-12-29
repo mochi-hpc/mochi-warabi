@@ -87,6 +87,7 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion, public SizedR
         size_t size = std::accumulate(
             regionOffsetSizes.begin(), regionOffsetSizes.end(), (size_t)0,
             [](size_t acc, const std::pair<size_t, size_t>& p) { return acc + p.second; });
+        if(size == 0) return result; // an empty buffer cannot be exposed
         int ret = posix_memalign((void**)(&data), m_owner->m_alignment, size);
         // LCOV_EXCL_START
         if(ret != 0) {
@@ -165,6 +166,7 @@ struct AbtIORegion : public WritableRegion, public ReadableRegion, public SizedR
         size_t size = std::accumulate(
             regionOffsetSizes.begin(), regionOffsetSizes.end(), (size_t)0,
             [](size_t acc, const std::pair<size_t, size_t>& p) { return acc + p.second; });
+        if(size == 0) return result; // an empty buffer cannot be exposed
         int ret = posix_memalign((void**)(&data), m_owner->m_alignment, size);
         if(ret != 0) {
             result.error() = fmt::format("posix_memalign failed in write: {}", strerror(ret));
